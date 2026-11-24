@@ -1,192 +1,315 @@
-# Needle 2: learning how opponents play
+# Needle 2: Supervised Opponent Modeling and Native Decision Search
 
-Needle 2 is a supervised player model coupled to a native decision search.
-It learns from observed behavior, estimates what an opponent is likely to do
-and compares the hero's legal options against those predictions. It uses
-neither reinforcement learning nor self-play.
+*Architecture, mathematics and experimental results*
 
-This account describes the private implementation reviewed on
-9 November 2026. **Confirmed** identifies code or measurements within their stated scope.
-**Probable** identifies a justified interpretation or estimate.
-**Unverified** identifies a capability that has not been demonstrated.
-Measurements come from versioned internal reports. This public article is
-not an independent reproduction of those experiments.
+**Document version** 0.2, English edition, November 24, 2026.
+
+**Builds on** [Needle 0](../needle-0/MODEL.en.md) and
+[Needle 1](../needle-1/MODEL.en.md).
+
+**Current status.** The supervised model, native search and offline Arena
+adapter are implemented. F1 and F2 were trained as three-member ensembles.
+F4-T was trained for tournaments and missed its promotion criteria. F5 has
+training pilots, data and pipeline checks, and an experimental self-play
+adapter tested against F4T-3. A full F5 model and a strategically qualified
+self-play base remain unverified.
 
 [Project overview](../../../README.md) ·
-[Needle 1](../needle-1/MODEL.en.md) ·
 [Needle 3](../needle-3/ARCHITECTURE.en.md) ·
 [Needle 4 research](../needle-4/STATUS.en.md)
 
-## From a player's history to an action prediction
+### Abstract
 
-**Confirmed.** Needle 2 keeps the history-based approach of Needle 1 while
-changing the representation of cards and actions. Typed embeddings describe
-the available fields. A current-hand encoder processes the public situation
-and earlier actions, while a history encoder summarizes the player's past.
-FiLM modulation and population profiles connect those representations.
+Needle 2 learns how individual opponents act from causally ordered poker
+hands. It combines a public-hand encoder, player memory and exact
+private-card combinations to predict actions and sizes. A Bayesian filter
+uses those predictions to update ranges. A native search samples legal
+continuations and compares the expected utility of the hero's root actions.
 
-The memory contains up to 256 previous hands. Slow and fast components
-separate longer-term tendencies from recent behavior, with a dedicated
-32-hand recent window. Time2Vec and explicit unknown-age handling carry
-temporal information without assigning a fabricated date to missing history.
+On held-out recorded decisions, F2 reduced predictive loss relative to F1.
+In controlled poker decisions, it agreed more often with the reference policy
+but incurred more regret. F3 and F4-T tested whether better modeling of
+responses to bets could close that gap. F5 studies the contribution of a
+separate self-play policy while keeping supervised opponent prediction as its
+own task.
 
-Private hands are represented by all 1,326 unordered combinations of two
-cards, composed from 52 card embeddings. The output is one joint distribution
-over 15 outcomes: fold, check, call, six bet classes and six raise classes.
-The amount classes describe chips added divided by the pot before the action.
-That convention matters when connecting the model to a solver that expresses
-a raise as a total street commitment.
+**Keywords** opponent modeling, player memory, Bayesian range inference,
+action sizing, supervised learning, bounded search, decision regret.
 
-The default network has width 128, four attention heads, two layers and a
-feedforward width of 512, with dropout 0.1. The default training setup uses
-AdamW at 3e-4, weight decay 0.01 and three epochs per member. These are
-implemented settings, not a measured optimum. Smaller experimental runs
-must retain their own configuration.
+## Design and scope
 
-## What the observations can establish
+Needle 2 carries forward the typed data contract, player memory and
+population-conditioned prediction from Needle 1. It replaces coarse classes
+of private hands with exact card combinations and queries the opponent model
+on public states reached by the native search. The engine supports two to
+nine players. Each experimental result applies to its documented formats,
+opponents and decision budget.
 
-**Confirmed.** The corpus comes from attributed network observations in the
-authorized local project. An observed action is a behavioral target. It is
-not evidence that the action was strategically good.
+In this document, **confirmed** means implemented, tested or measured within
+the stated scope. **Probable** marks an interpretation supported by evidence.
+**Unverified** marks an unresolved claim or promotion criterion.
 
-The qualification pipeline grades hands and exports A-grade hands by default.
-Ambiguous identities, incomplete histories and inconsistent economic states
-remain visible instead of being repaired silently. Inputs must respect the
-declared information boundary. Later cards, outcomes and the target action
-cannot become features of an earlier prediction.
+## Architecture overview
 
-A historical v3 export contained 58,342 hands and 630,456 decisions. Its
-chronological partitions comprised 40,994 training hands, 5,771 validation
-hands, 5,773 calibration hands and 5,804 test hands. Those are dated export
-counts, not the current collection total. Chronological separation alone
-does not establish generalization to previously unseen players.
+| Component | Input | Output |
+| --- | --- | --- |
+| Observation builder | Qualified events available at the decision boundary | Public prefix, economic state and field states |
+| Player memory | Earlier hands for the actor, by format family | Slow, fast and recent history representations |
+| Behavioral predictor | Public prefix, player history and a private-card combination | Joint action and size probabilities |
+| Range filter | Earlier actions, conditional likelihoods and card blockers | Weights over feasible private-card combinations |
+| Native decision search | Legal root actions, sampled worlds and continuation policies | Expected utility estimates and search completion diagnostics |
+| Poker Arena and Poker Bench | Pinned candidates, opponents, seeds, budgets and scoring rules | Replayable comparisons of predictions and decisions |
 
-**Confirmed.** Subsequent v4, v5 and v6 qualification policies changed the
-admission of observed cash-game deductions and side pots. The current
-reviewed preparation targets a stricter v6 contract and tokenizer v2.
-An old export, cache or checkpoint keeps its original version.
+### Data contract
 
-**Probable.** A main-pot discrepancy can reflect side-pot accounting rather
-than rake. Admission therefore depends on the relevant causal and settlement
-checks. Even an admitted deduction does not establish a universal rake rate
-or cap. Reception timestamps also have a narrower meaning than human thinking
-time. They measure an observation boundary that can include transport delay.
+Each example has an information boundary. Features come from qualified
+observations available before the target decision. Later actions, revealed
+cards and settlement can supply labels or audit evidence after that
+boundary. Missing fields retain explicit states. Ambiguous player identities
+are kept within the scope that the source can support.
 
-**Confirmed.** Revealed cards are a selected sample. Call frequencies and
-showdowns do not automatically identify the cards that were folded.
-This limits what supervised range inference can establish, even with a
-large history.
+The export grades hands and selects grade A by default. Corpus versions
+differ in how they qualify observed cash deductions and side pots. Caches,
+tokenizers and checkpoints keep their own version and provenance. A qualified
+observed deduction describes the hand at that boundary. The rate, cap and
+future deductions require separate evidence.
 
-## Inferring ranges without looking into the future
+Cash collection also has a sampling problem. A replay feed that
+overrepresents showdowns changes the observed fold and sizing distributions.
+F4-T was run on tournaments after this problem suspended the full F4 plan.
+The F5 data contract qualifies cash sources separately by route and table
+capacity, using hand chronology, stack continuity and early endings.
+A route's eligibility is established on the corpus being used.
 
-**Confirmed.** The predictor estimates a distribution of the form
+### Behavioral model
 
-```text
-p_theta(action, sizing_class | public_prefix, player_history, private_combo).
+Let $x_t$ be the public prefix, $M_j^t$ the history available for player $j$
+before time $t$, and $c$ one of the 1,326 unordered two-card combinations.
+The network estimates
+
+```math
+q_\theta(y_t \mid x_t, M_j^t, c),
+\qquad
+y_t \in \{\mathrm{fold},\mathrm{check},\mathrm{call},
+\mathrm{bet}_1,\ldots,\mathrm{bet}_6,\mathrm{raise}_1,\ldots,\mathrm{raise}_6\}.
 ```
 
-A causal filter updates the weight of each possible private combination
-using the likelihood of earlier actions. Public-card blockers remove
-impossible combinations, and the remaining weights are normalized. The
-training path recomputes these beliefs with an EM-like detached stage.
-An unknown amount is handled by marginalizing the sizing classes of the
-observed action.
+Typed embeddings encode events and field states. The current-hand encoder
+reads the board and action prefix. A separate history encoder summarizes
+up to 256 previous hands, including a 32-hand recent window. Fast and slow
+components operate on player-hand representations, and Time2Vec and an
+unknown-age indicator encode temporal information. FiLM conditions the
+representation on context. The population view supplies a comparison and
+fallback when individual evidence is sparse.
 
-The supervised objective and the filter use the same action likelihood.
-This keeps their definitions consistent, but does not prove that the hidden
-range is correct. The observation-derived legal mask is conservative and
-belongs at the output. It must not supply privileged input features or turn
-an unknown label into an invented action.
+The 1,326 private combinations are composed from embeddings for the 52
+cards. F2 adds card features that relate the private combination to the
+public board and player statistics alongside the history representation.
+Its trained configuration used width 128, four attention heads, two layers,
+feedforward width 512 and dropout 0.1.
+
+Bet and raise size classes use chips added divided by the pot before the
+action. The search projects representative amounts onto legal actions. A
+derived legal mask for recorded decisions is applied to the output. The
+native simulator has its own betting rules and legal amounts.
+
+### Range inference and hidden cards
+
+Let $w_t(c)$ be the range before an observation and $C_{t+1}$ the combinations
+still compatible with the visible cards. One action update has the form
+
+```math
+w_{t+1}(c) =
+\frac{\mathbf{1}[c \in C_{t+1}]\,w_t(c)\,L_t(c)}
+{\sum_{d \in C_{t+1}} w_t(d)\,L_t(d)},
+\qquad
+L_t(c) = \sum_{y \in Y(a_t)} q_\theta(y \mid x_t,M_j^t,c).
+```
+
+Here $Y(a_t)$ contains the outcome for a known action and size, or all size
+classes for an observed bet or raise with an unknown amount. Public-card
+blockers also apply when a street reveals new cards. During supervised
+training, the current network recomputes prefix beliefs in a stage detached
+from the gradient.
+
+The supervised objective can use shown cards where the training
+configuration allows them and marginalize the hidden combination elsewhere.
+Showdowns are a selected sample. The correctness of inferred ranges for
+folded hands remains **unverified**.
 
 ## Training and uncertainty
 
-**Confirmed.** A qualified frozen export is converted into a supervised
-cache, then used for training, calibration and bundle creation. Numerical
-normalization is fitted on training data only. Past-hand tokens are stored
-once and referenced by causal examples.
+A frozen, qualified export is split chronologically into training,
+validation, calibration and test. Numerical scales are fitted on training
+data. Past-hand tokens are stored once and referenced by causal examples.
+Chronological separation checks for overlapping hands. Generalization to
+unseen players requires an evaluation that holds out player identities.
 
-The training unit is a hand, with decision microbatches. Multiple hands per
-optimizer step are supported, although changing that setting changes the
-optimization and needs its own comparison. Checkpoints retain optimizer
-state, random state, progress, configuration and provenance fingerprints.
-Compatibility guards cover tokenizers, vocabularies, ensemble members and
-receipts. Exact continuation has been checked on CPU within its declared
-scope.
+The full F2 export contained 113,849 hands. The training split contained
+79,810 hands and 852,330 decisions. Three independent members each ran
+7,485 optimizer steps with 32 hands per step and AdamW at a learning rate of
+0.0003. These figures describe the November 13 run.
 
-The implemented uncertainty path combines three independent members,
-temperature scaling and calibrated dispersion. Calibration uses its
-reserved split. A partial run or missing calibration remains explicit.
-Ensemble agreement, prediction calibration and Monte Carlo intervals
-measure different things. None alone certifies the error of a strategic
-value estimate or bounds exploitability.
+Checkpoints preserve optimizer state, random state, training progress and
+compatibility receipts. The ensemble can use temperature scaling and
+dispersion calibration on its reserved split. Prediction calibration,
+ensemble disagreement and Monte Carlo sampling error measure different
+things. A strategic value guarantee would require separate evidence about
+the continuation policy and opponent model.
 
-## How the decision search uses the model
+## Decision engine
 
-**Confirmed.** The native C++ worker samples plausible opponent cards from
-the supplied ranges, advances legal public states and queries predictions
-at the nodes actually reached. Each hypothetical actor sees its own sampled
-cards and the public history. It never receives another actor's hidden
-cards or the unrevealed board.
+### Native search
 
-The search handles betting rules, contributions and side pots. Its basic
-objective is expected chips. ICM utility is available when the required
-tournament information exists. Missing field information requires an
-explicit fallback.
+The C++ worker samples compatible opponent cards and advances legal public
+states. Each continuation actor receives that actor's sampled cards and
+the public history available at that node. The worker tracks contributions,
+showdowns and side pots. The basic utility is expected chips. ICM is
+available when its required tournament inputs are qualified, with an
+explicit fallback when they are absent.
 
-A typical bounded action menu contains pot fractions 0.25, 0.5, 0.85, 1.25
-and 2, plus all-in, projected onto legal amounts. Samples, raise caps and
-menu restrictions are part of the policy being evaluated. The hero's later
-play uses response tables and heuristics. It is not a learned equilibrium
-strategy, a CFR solve or an exact best response in unrestricted Hold'em.
+For each root action $a$, the search estimates the expected utility of that
+action under the specified ranges and continuation policies:
 
-Grouped searches can reuse qualified public-node calculations. Incomplete
-searches are marked instead of being admitted as complete oracle rows.
-Global decision budgets and a smaller continuation ensemble are optional
-variants whose effects need separate measurement.
+```math
+\widehat Q(a) = \frac{1}{N_a}\sum_{i=1}^{N_a} u(Z_i(a)).
+```
 
-**Confirmed.** One historical 16-sample profile took about 1.7 seconds per
-decision, with network calls accounting for 87 to 91 percent of the time.
-Other configurations are substantially slower. That profile is not a
-throughput promise for a future model or benchmark.
+Here $Z_i(a)$ is the terminal result of a sampled continuation. The menu,
+raise caps, continuation policy and completed sample count define the
+scope of the estimate. A typical bounded menu uses pot fractions 0.25, 0.5,
+0.85, 1.25 and 2, plus all-in. The default search evaluates fixed
+continuation policies under that abstraction. Solving for equilibrium or
+optimizing the hero's full future policy would be separate tasks.
 
-## What the experiments say
+### Search budgets and personalization
 
-**Confirmed.** Technical qualification covers encoding, finite gradients,
-causal ranges, checkpoint continuation, memory, native callbacks, rules
-and Arena integration. One historical selection passed 131 tests.
-These checks establish specific software properties, not playing strength.
+Public-node predictions can be cached across sampled worlds. A search
+that reaches its budget records its completion status and actual sample
+count. Experimental native paths reduce the cost of inference and
+callbacks, with parity checks on pinned inputs and complete searches.
+Runtime gains depend on the candidate, scenario and hardware.
 
-The B1 trial is a restricted model: one member, one epoch, the historical
-v3 corpus and tokenizer v1. Its final calibration used 57,539 decisions.
-It must not stand in for a complete current Needle 2 ensemble.
+The decision layer uses a population comparison and an evidence-dependent
+weight for individualized continuations. If the required error calibration
+is unavailable, the corresponding personalization weight is zero. The
+guard controls when the decision can depart from the population policy.
+A bound on exploitability would require a separate evaluation.
 
-A paired simulator study found regressions against Needle 0. The following
-intervals are individual 95 percent intervals for B1 minus Needle 0.
+## Validation with Poker Arena and Poker Bench
 
-| Measurement | Difference | 95 percent interval |
+The evaluations distinguish predictive log loss on held-out human
+decisions, regret on controlled positions, paired match results and
+responses to exploiter policies. They also record the share of searches
+that complete at the declared budget. Lower log loss measures better
+prediction. Lower regret measures better choices against the declared
+reference. Both are needed to understand a model used for decisions.
+
+### Results by version
+
+| Version | What ran | What the evidence supports |
+| --- | --- | --- |
+| B1, November 9 | One member, one epoch, historical v3 data and tokenizer v1 | Higher controlled regret and lower chance-adjusted cash winnings than Needle 0 in that paired pilot |
+| F1, November 10 | First full three-member ensemble | Higher cash scores than B1 in paired heads-up and six-player panels. Exact regret against Needle 0 was 4.83 bb higher, with a 95% interval of [2.66, 7.16]. Match superiority over Needle 0 remained unverified |
+| F2, November 13 to 14 | Full three-member ensemble with board features and player statistics | Better held-out prediction and higher agreement with the reference policy. Exact regret rose versus F1 and Needle 0. Six-player cash exposed a search-budget limit |
+| F3, November 14 to 15 | Decision-layer changes on F2 plus a separate partial retraining pilot | The decision layer missed the combined adaptation and non-harm criteria. The retraining pilot missed its calibration and individual sizing-response criteria |
+| F4-T, November 15 | Tournament-specific training and evaluation against matched controls | Slightly better tournament prediction. The four targeted defects were not jointly resolved, and the promotion rule failed |
+| F5, November 16 to 24 | Training pilots, preparation and compatibility checks, and a controlled adapter on F4T-3 | Measured engineering and prediction results within their declared scopes. Full training, strategic promotion and the contribution of self-play remain unverified |
+
+### Historical B1 results
+
+The first public version reported these paired differences for B1 minus
+Needle 0, using programmed opponents. The intervals are individual 95%
+intervals. The four contrasts passed the campaign's Holm correction.
+
+| Measurement | Difference | 95% interval |
 | --- | ---: | ---: |
-| HU cash, chance-adjusted winnings | -336.45 bb/100 | [-526.88, -164.87] |
-| Six-player cash, chance-adjusted winnings | -642.83 bb/100 | [-1088.40, -247.92] |
+| Heads-up cash, chance-adjusted winnings | −336.45 bb/100 | [−526.88, −164.87] |
+| Six-player cash, chance-adjusted winnings | −642.83 bb/100 | [−1088.40, −247.92] |
 | Controlled river regret | +5.92 bb/decision | [+3.67, +8.48] |
 | Controlled adaptation regret | +6.32 bb/decision | [+3.35, +9.98] |
 
-The regressions remained significant after Holm correction over nine primary
-contrasts. Higher regret is worse. The cash panels used programmed opponents,
-including weak controls. B1 still had positive absolute winnings there, but
-these figures do not estimate strength against humans. The short ABR
-contrast was inconclusive.
+Higher regret is worse. The short adaptive best-response comparison was
+inconclusive. Later versions used different training configurations and
+were evaluated in their own campaigns.
 
-**Unverified.** The cause of the regression has not been isolated.
-Undertraining, representation changes, continuation quality and incomplete
-search are hypotheses. The result does not establish the performance of a
-newly trained current bundle.
+### F2 prediction and decision results
 
-**Probable.** The next useful step is to qualify the corpus, tokenizer and
-bundle together, measure complete decisions under a declared budget and
-separate training changes from search changes. Consistent strength against
-independent strong bots or humans remains **unverified**.
+| Measurement | Result |
+| --- | --- |
+| Held-out human decisions, F2 versus F1 | Log loss lower by 0.031 nat per decision, 95% interval [0.029, 0.033] for the improvement |
+| Postflop board sensitivity, F2 | 0.080 nat on the registered marginal test, 95% interval [0.077, 0.083], above the 0.05 threshold |
+| Agreement with the controlled reference | +0.075 versus Needle 0 and +0.056 versus F1 |
+| Exact regret on controlled scenarios | +8.7 bb versus Needle 0 and +3.9 bb versus F1, where higher is worse |
+| Six-player cash at the campaign's 10-second decision limit | 5 of 36 sessions verified and 31 failed. The paired comparison was inconclusive |
 
-Needle decisions carry `automation: false`. The model and Arena adapter do
-not connect to a game client or automate betting. This public account contains
-aggregate results and design only. Player records, weights, raw observations
-and private configuration remain outside the repository.
+**Confirmed.** A separate head-to-head cash comparison with Needle 0 was
+inconclusive. A diagnostic on controlled positions attributed most of the
+measured F2 regret to inaccurate beliefs about opponent responses. The
+bench used programmed opponents. Playing strength against humans,
+profitability and resistance to strong independent exploiters remain
+**unverified**.
+
+### Tournament prediction and the F5 experiment
+
+F4-T improved tournament log loss by about 0.004 nat per decision in its
+paired evaluation. It tracked about 63% of the observed between-player
+difference in bet sizes, up from 46% for F2 and below the 70% criterion.
+The measured individual response to changes in an opponent's bet size
+remained weak. The subsequent F5 P1 ablation found a gain from past bet-size
+features against its matched control at both seeds. Both runs with those
+features still fell short of the earlier absolute 70% criterion.
+
+The F5 self-play experiment separates a supervised opponent model from a
+policy learned in simulation. Its first adapter uses F4T-3 as the reference
+and tests the simulation policy at the hero's first flop decision when
+there is no bet to call, within the declared domain. Out-of-domain requests
+fall back to the reference with a typed reason. The corrected adapter
+reproduced 1,152 reference distributions over 192 distinct pairs of groups and views
+on a development control. That establishes replay identity for the control.
+The paired effect of the substitution on play remains **unverified**.
+
+An experimental heads-up base learned preflop against a uniform postflop
+continuation. Its stability runs describe training mechanics in that
+environment. A qualified postflop continuation, a complete timed bench and
+a paired estimate of the self-play contribution remain open.
+
+## Risks and open decisions
+
+| Question | Evidence still needed |
+| --- | --- |
+| How well do ranges describe folded hands? | Known-card tests with representative action and reveal mechanisms |
+| Will individual response estimates transfer across players and formats? | Held-out player and format evaluations with enough support at each bet size |
+| Do fast paths improve useful search at a fixed budget? | Paired complete-decision coverage, parity and regret under a declared budget |
+| Does the F5 base improve decisions? | A qualified base and a paired comparison with the same supervised network, with and without the base |
+| Is strategic strength established outside the internal benchmark? | Complete, independently reproducible matches and exploitability tests in declared domains |
+
+## Changes in version 0.2
+
+The November 9 public account centered on the B1 pilot. This revision adds
+the trained F1 and F2 ensembles, the F3 and F4-T promotion outcomes, and the
+scope of the current F5 work. It records training, replay identity,
+prediction quality and decision quality at the level each experiment
+actually measured.
+
+## References
+
+- Southey et al., [Bayes' Bluff: Opponent Modelling in Poker](https://arxiv.org/abs/1207.1411), UAI 2005.
+- Dempster, Laird and Rubin, [Maximum Likelihood from Incomplete Data via the EM Algorithm](https://doi.org/10.1111/j.2517-6161.1977.tb01600.x), 1977.
+- Perez et al., [FiLM: Visual Reasoning with a General Conditioning Layer](https://arxiv.org/abs/1709.07871), AAAI 2018.
+- Kazemi et al., [Time2Vec: Learning a Vector Representation of Time](https://arxiv.org/abs/1907.05321), 2019.
+- Lakshminarayanan, Pritzel and Blundell, [Simple and Scalable Predictive Uncertainty Estimation using Deep Ensembles](https://arxiv.org/abs/1612.01474), NeurIPS 2017.
+- Burch et al., [AIVAT: A New Variance Reduction Technique for Agent Evaluation in Imperfect Information Games](https://arxiv.org/abs/1612.06915), 2017.
+
+## Sources and publication scope
+
+The measurements summarize the versioned B1 and F1 Arena and Poker Bench
+reports of November 9 to 10, the F2 training and paired prediction reports of
+November 13 to 14, the F3 and F4-T reports of November 14 to 15, and the F5 pilot,
+pipeline and adapter records reviewed through November 24, 2026.
+Independent reproduction of these internal aggregates remains open.
+
+Needle 2 is used for offline research, analysis and simulation. Its
+decision records carry `automation: false`. Code, weights, player identities,
+individual hand records, raw captures and private configuration remain in
+the private research workspace.
