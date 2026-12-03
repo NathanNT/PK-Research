@@ -2,14 +2,15 @@
 
 *Architecture, mathematics and implementation plan*
 
-**Document version:** 0.3, English edition, November 5, 2026.
+**Document version:** 0.4, English edition, December 3, 2026.
 
 **Builds on:** [Needle-0: Poker Player Encoder](../needle-0/MODEL.en.md).
 
-**Current status:** Architecture specification. Needle-1 has not been
-implemented or trained. The Needle-0 components, benchmark platform and
-native decision engine referred to below exist in the private research
-workspace.
+**Current status:** An offline implementation connects the behavioral model, persistent
+player memory, range inference and decision engine. An Arena adapter
+exercises the decision path in simulation. Needle 2 reuses the typed
+observations and data-quality checks. The acceptance criteria below still
+define what a strategic evaluation would need to demonstrate.
 
 **Revision 0.2:** a design review corrected range inference, the training of
 hand-conditional behavior, the change signal, the memory decay, uncertainty
@@ -1232,8 +1233,9 @@ same corpus, and a hierarchical logistic model in the style of P6.
 
 ## Implementation plan
 
-Each work package has a deliverable and an acceptance criterion. The native
-baseline and Needle-0 remain references throughout.
+The November 5 plan below records the original deliverables and their
+acceptance criteria. The native baseline and Needle-0 remain references
+for evaluating the implementation.
 
 | Package | Content | Depends on | Acceptance |
 | --- | --- | --- | --- |
@@ -1532,5 +1534,5 @@ document.
 
 Implementation code, model weights, individual game records, player
 identities and detailed experimental evidence remain in the private
-workspace. Needle-1 is a research design for prediction, analysis and
+workspace. The offline implementation supports prediction, replay and
 simulation. It does not automate betting actions.

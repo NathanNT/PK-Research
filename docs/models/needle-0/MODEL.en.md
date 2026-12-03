@@ -2,11 +2,11 @@
 
 *Model, mathematics and implementation*
 
-**Document version:** 0.3, English edition, November 4, 2026.
+**Document version:** 0.4, English edition, December 3, 2026.
 
 **Architecture:** PPE-Predict and PPE-Policy share a player history encoder.
 
-**Current status:** The architecture is defined. Data preparation and lightweight baselines exist in the private research workspace. The PPE neural network has not been implemented or trained yet.
+**Current status:** PPE-Predict is a working neural predictor trained and evaluated offline. The November 4 proof of concept evaluated action prediction. PPE-Policy requires a separate strategic evaluation.
 
 ### Abstract
 
@@ -130,8 +130,7 @@ Parquet is a possible later storage format, not a prerequisite.
 
 The `Dataset` reader checks the manifest, file hashes, joins and splits.
 `Dataset.input` returns the current observation, permitted past hands, the
-current-hand prefix and coverage metadata. It is the starting point for the
-tensorizer. It does not yet return PPE tensors.
+current-hand prefix and coverage metadata. The PPE tensorizer turns this reader output into model inputs.
 
 These implementation paths refer to the private workspace. The public
 repository contains the design and project overview, not these source files.
@@ -623,17 +622,17 @@ scope.
 
 ### Reuse existing components
 
-The implementation can start from the existing `tools/needle_dataset`
+The predictor reuses the existing `tools/needle_dataset`
 package. Its `dataset.py` provides export checks and `Dataset.input`,
 `experiments.py` defines temporal evaluation plans, and `benchmark.py`
 contains the context and statistical baselines. The corrected scientific
 evaluation lives in `tools/needle_scientific_benchmark` and currently uses
 softmax reference models.
 
-The neural components belong in the proposed `tools/needle_ppe` package.
-Its tensorizer, Transformers, reliability layer and policy adapters still
-need to be built. Keeping that boundary explicit avoids confusing the
-working data pipeline with a completed PPE network.
+The PPE-Predict prototype adds a tensorizer and three Transformer encoders
+for events within past hands, the sequence of those hands and the observed
+prefix of the current hand. The reliability layer and policy adapter below
+have separate evaluation criteria.
 
 Archived code can be reused from pinned Git objects. Its version belongs in
 the experiment manifest. Changing a reader requires contract checks and
@@ -654,9 +653,8 @@ tools/needle_ppe/
   policy.py        # Actor-critic and simulator interfaces
 ```
 
-PyTorch is the planned neural library. Its version will be pinned with the
-environment. Existing CPU baselines do not imply that the PPE modules are
-already installed or usable.
+The predictor uses PyTorch. The November proof of concept records the
+trained configuration and the versions of the reused data components.
 
 ### Batch structure
 
@@ -689,8 +687,7 @@ an incomplete event rather than removing a position that has no event.
 
 ### Forward pass
 
-This pseudocode describes the intended flow. The methods still need to be
-implemented.
+This pseudocode shows how the three encoders feed the prediction heads.
 
 ```python
 def forward(self, batch):
@@ -826,11 +823,21 @@ do not establish performance in a real game.
 
 ## Current progress
 
+In the November 4 offline proof of concept, the selected PPE-Predict
+checkpoint classified **77 of 108 test actions** correctly (71.3%).
+Always predicting fold was correct on **74 of 108**. The checkpoint's
+most probable action was never bet or raise on this sample. The three
+additional correct predictions establish a small gain on this test.
+Generalization to other players and the strategic value of PPE-Policy
+remain open.
+
+### Earlier baseline and data preparation
+
 As of November 4, 2026, the private technical review verified an export of
 9,144 decisions and artifacts for nine softmax reference models. Reproduced
 tests included 105 pilot tests, with 103 passing and two skipped because of
 Windows symbolic-link privileges, and 48 passing tests for the latest data
-producer. These suites overlap. They do not validate the future PPE network.
+producer. These suites overlap and cover the data producer and baselines.
 
 In that export, 73 targets have a verified legal-action mask and none has
 a verified pot-relative sizing label. Predicting a reduced action category
@@ -838,11 +845,9 @@ is therefore a different task from training every planned output. The
 existing behavioral pilot remains descriptive. Its log-loss is not a
 Transformer result.
 
-The immediate work is to connect the existing data contract to the neural
-implementation. That starts with a pinned reader and experiment definition,
-while preserving earlier data and results. Two additional temporal cohorts
-can be examined under that contract without presenting them as strict tests
-on unseen players.
+The neural experiment reused the pinned reader and baseline features.
+Two additional temporal cohorts could test how results change over time.
+Testing generalization to unseen players requires a player-level split.
 
 The tensorizer provides the bridge to the network. Its information, unit,
 padding, length and identity checks establish which observations the three
@@ -862,7 +867,7 @@ it with P6 or adding a mandatory confidence network.
 ## Sources and publication scope
 
 This specification consolidates the PPE v0.1 design of October 29, 2026,
-the technical review of November 4 and the subsequent design clarifications.
+the November 4 technical review and the offline PPE-Predict training report.
 The private research workspace retains implementation sources, dataset
 manifests, baseline artifacts and detailed experimental receipts.
 

@@ -18,15 +18,15 @@ simulated continuation.
 | **PK HUD** | Table observation, player statistics, hand history, replay and decision analysis. | Implemented |
 | **PK Client** | Protocol connection and table-state reconstruction without the desktop interface. | Complete for the project's needs |
 | **Reversal Protocol** | Protocol mapping needed for table observation and data collection. | Complete for the project's needs |
-| **DB** | Research database, with the indexer/dispatcher as one of its components. | In development |
+| **DB** | Indexed storage and replay of research observations. | Compact readers and the F5 data freeze passed Windows fixture tests. Qualification on the production database is pending. |
 | **Poker Bench** | Prediction and decision benchmarks, LBR/ABR attacks and replayable evidence. | Implemented |
 | **Poker Arena** | Controlled poker matches, replay and chance-adjusted scoring. | Implemented |
 | **Bot Battle** | Provider integration and supervised bot matches in Arena. | Implemented, real-provider validation pending |
 | **[Needle 0](docs/models/needle-0/MODEL.en.md)** | First supervised model of player behavior. | Implemented supervised reference, evaluated offline |
-| **[Needle 1](docs/models/needle-1/MODEL.en.md)** | Design for player memory, inferred ranges and optional input fields. | Earlier architecture, with components carried into Needle 2 |
-| **[Needle 2](docs/models/needle-2/MODEL.en.md)** | Individual behavior prediction and native decision search. | Implemented, strategic evaluation in progress |
-| **[Needle 3](docs/models/needle-3/ARCHITECTURE.en.md)** | Needle's opponent model combined with a CFR reference strategy. | Proposed architecture |
-| **[Needle 4](docs/models/needle-4/STATUS.en.md)** | Research into strategic capabilities beyond Needle 3. | Research, no selected architecture |
+| **[Needle 1](docs/models/needle-1/MODEL.en.md)** | Player memory, range inference and decisions from partial observations. | Implemented offline, with components carried into Needle 2 |
+| **[Needle 2](docs/models/needle-2/MODEL.en.md)** | Individual behavior prediction and native decision search. | Implemented. F5 encoding and data freeze checked on fixtures. Strategic evaluation is ongoing. |
+| **[Needle 3](docs/models/needle-3/ARCHITECTURE.en.md)** | Needle's opponent model combined with a CFR reference strategy. | Native heads-up endgame solver tested. Evaluation of the full player is pending. |
+| **[Needle 4](docs/models/needle-4/STATUS.en.md)** | Research into strategic capabilities beyond Needle 3. | Value-target generation tested in a pilot. Architecture selection remains open. |
 
 ## Needle
 
@@ -37,15 +37,17 @@ value.
 
 Needle 2 is the current implementation. It represents all 1,326 private-card
 combinations, updates opponent ranges as actions are observed and queries
-the model during the search. Training uses recorded decisions, without
-reinforcement learning or self-play. Poker Arena is used to test the resulting
-player in controlled matches and to look for exploitable weaknesses.
+the model during the search. The opponent model learns from recorded
+decisions. F5 separately studies a policy for simulated play using synthetic
+self-play. Its December tests checked that the Python and native paths agree
+and that a frozen dataset can be reopened. The effect of self-play on playing
+strength still needs a paired match evaluation.
 
-Needle 3 would combine that model with a CFR reference strategy. The idea is
-to rely less on individual predictions when there is little evidence to
-support them. Its first proposed version is a heads-up, 100 bb, no-rake
-demonstrator. Needle 4 explores what could come after it. Both remain research
-and design work, with no demonstrated playing strength.
+Needle 3 aims to combine opponent predictions with a CFR reference strategy.
+Its native endgame solver completed all 500 river positions in a technical
+test that assumed zero future rake. Needle 4 has used the solver to generate
+training targets for a possible value network. Playing strength remains an
+open question for both projects.
 
 ## From messages to hands
 
