@@ -1,10 +1,10 @@
 # Needle 4: research status and the next empirical step
 
-The research snapshot dates from 9 November 2026 at 18:57 Europe/Paris.
-The engineering sections also include the later Bot Battle provider delivery. Needle 4 has no selected, validated architecture and no
-measured playing strength. The work has produced useful constraints,
-counterexamples and evaluation components, rather than a demonstrated
-successor to Needle 3.
+The November 9 review compared candidate architectures. The November 12
+pilot tested whether the Needle 3 solver could supply target values for a
+future Needle 4 network. The engineering sections also cover the later Bot
+Battle provider delivery. Architecture selection and playing strength remain
+open.
 
 **Confirmed** refers to code or results in their declared scope.
 **Probable** refers to a justified proposal or interpretation.
@@ -14,7 +14,7 @@ recheck is stated.
 
 [Project overview](../../../README.md) ·
 [Needle 2](../needle-2/MODEL.en.md) ·
-[Needle 3 proposal](../needle-3/ARCHITECTURE.en.md)
+[Needle 3 design and solver](../needle-3/ARCHITECTURE.en.md)
 
 ## What survived the search for a breakthrough
 
@@ -160,6 +160,17 @@ one-chip units and zero ante or rake. HU and six-player results remain
 separate. Conditional menus and adapters outside training scope stay
 visible. The available variance reduction corrects chance events, not all
 action terms of full AIVAT.
+
+## Pilot for value-network targets
+
+**Confirmed.** On November 12 the pilot used the Needle 3 solver to
+generate target values for a possible value network. All 128 examples
+passed the pilot's acceptance checks. An independent Python best-response
+calculation checked 13 of those examples, and all 13 agreed within the
+recorded numerical tolerance.
+
+**Unverified.** The pilot did not train a network. Whether a learned value
+function improves decisions remains open.
 
 ## Where the work goes next
 

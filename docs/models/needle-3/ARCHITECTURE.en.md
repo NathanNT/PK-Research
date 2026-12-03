@@ -1,21 +1,28 @@
 # Needle 3: combining behavioral prediction with a CFR reference
 
-Needle 3 is a proposed architecture, not an implemented playing system.
-It would combine an equilibrium-oriented reference strategy with Needle 2's
-individualized predictions. The reference would provide a starting policy,
+Needle 3's proposed playing strategy combines an equilibrium-oriented
+reference with Needle 2's individualized predictions. The reference would provide a starting policy,
 while the behavioral model would support measured deviations against
 predictable opponents.
 
-This article describes the design reviewed on 9 November 2026.
+This article covers the November 9 design and the November 15 evaluation
+of its native heads-up endgame solver.
 **Confirmed** identifies existing code or a measurement in its stated scope.
 **Probable** identifies a proposed choice or estimate.
 **Unverified** identifies a capability that remains to be demonstrated.
-The common CFR bridge and small-game experiments are enabling work. They
-do not constitute an integrated Needle 3.
 
 [Project overview](../../../README.md) ·
 [Needle 2](../needle-2/MODEL.en.md) ·
 [Needle 4 research](../needle-4/STATUS.en.md)
+
+## Native heads-up endgame solver
+
+**Confirmed.** The native CFR+ solver handles heads-up turn and river
+subgames. On the November 15 river panel, it solved all 500 test positions
+without producing an illegal action. The panel assumed zero future rake.
+
+**Unverified.** Playing strength and exploitability of the combined strategy
+remain open. The river panel does not measure either outcome.
 
 ## Start with a laboratory demonstrator
 
@@ -241,6 +248,6 @@ multiplicity correction. Decisions within a session cannot be bootstrapped
 as independent observations, and a favorable interim score is not a stopping
 rule.
 
-**Unverified.** Until those gates pass, Needle 3 remains a design and
-construction plan. The CFR bridge and Bot Battle make qualification possible.
-They do not establish that the proposed player exists or wins.
+**Unverified.** Qualifying the full player still requires an end-to-end
+evaluation of the reference strategy and behavioral predictions together,
+with uncertainty estimates for the match and attacker results.

@@ -2,7 +2,7 @@
 
 *Architecture, mathematics and experimental results*
 
-**Document version** 0.2, English edition, November 24, 2026.
+**Document version** 0.3, English edition, December 3, 2026.
 
 **Builds on** [Needle 0](../needle-0/MODEL.en.md) and
 [Needle 1](../needle-1/MODEL.en.md).
@@ -11,8 +11,9 @@
 adapter are implemented. F1 and F2 were trained as three-member ensembles.
 F4-T was trained for tournaments and missed its promotion criteria. F5 has
 training pilots, data and pipeline checks, and an experimental self-play
-adapter tested against F4T-3. A full F5 model and a strategically qualified
-self-play base remain unverified.
+adapter tested against F4T-3. The December checks cover Python and native
+action encoding and a data freeze on a synthetic Windows fixture. The effect
+of the self-play base on playing strength remains unverified.
 
 [Project overview](../../../README.md) ·
 [Needle 3](../needle-3/ARCHITECTURE.en.md) ·
@@ -215,6 +216,7 @@ reference. Both are needed to understand a model used for decisions.
 | F3, November 14 to 15 | Decision-layer changes on F2 plus a separate partial retraining pilot | The decision layer missed the combined adaptation and non-harm criteria. The retraining pilot missed its calibration and individual sizing-response criteria |
 | F4-T, November 15 | Tournament-specific training and evaluation against matched controls | Slightly better tournament prediction. The four targeted defects were not jointly resolved, and the promotion rule failed |
 | F5, November 16 to 24 | Training pilots, preparation and compatibility checks, and a controlled adapter on F4T-3 | Measured engineering and prediction results within their declared scopes. Full training, strategic promotion and the contribution of self-play remain unverified |
+| F5, December 3 | Windows fixtures for native encoding and the synthetic data freeze | All 18 search comparisons matched the Python tokenizer. The sealed cache passed all 14 file checks after reopening |
 
 ### Historical B1 results
 
@@ -274,6 +276,22 @@ continuation. Its stability runs describe training mechanics in that
 environment. A qualified postflop continuation, a complete timed bench and
 a paired estimate of the self-play contribution remain open.
 
+### F5 encoding and data freeze on December 3
+
+The Windows validation used six fixed cases at big blinds of 6, 60 and
+600 chips. Across four execution paths and 792 decisions with player memory
+at two or three seats, the maximum total variation distance between action
+distributions was zero. The available bet sizes differed by up to 0.08334
+big blinds. In a separate check, native search agreed with the Python
+tokenizer in all 18 combinations of case and blind size.
+
+The freeze test built a `logamount-v2` cache from a synthetic fixture
+with 1,758 decisions in its training split. After the cache was sealed and
+reopened, all 14 files matched their recorded SHA-256 digests. Qualification
+on the production database remains open. Measuring any change in playing
+strength still requires a paired comparison with and without the self-play
+base.
+
 ## Risks and open decisions
 
 | Question | Evidence still needed |
@@ -306,7 +324,8 @@ actually measured.
 The measurements summarize the versioned B1 and F1 Arena and Poker Bench
 reports of November 9 to 10, the F2 training and paired prediction reports of
 November 13 to 14, the F3 and F4-T reports of November 14 to 15, and the F5 pilot,
-pipeline and adapter records reviewed through November 24, 2026.
+pipeline and adapter records reviewed through November 24, 2026. The December 3
+update draws on the Windows parity and synthetic data-freeze checks.
 Independent reproduction of these internal aggregates remains open.
 
 Needle 2 is used for offline research, analysis and simulation. Its
